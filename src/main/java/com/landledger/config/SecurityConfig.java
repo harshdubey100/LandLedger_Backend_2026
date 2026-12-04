@@ -150,7 +150,7 @@ public class SecurityConfig {
                                 "/api/lands/*/mutation"
                         ).hasRole("REVENUE")
 
-                        .anyRequest().authenticated()
+
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/lands/applications/pending"
@@ -166,6 +166,7 @@ public class SecurityConfig {
                                 "/api/lands/applications/*/approve",
                                 "/api/lands/applications/*/reject"
                         ).hasRole("REGISTRAR")
+                        .anyRequest().authenticated()
                 )
 
                 .addFilterBefore(
