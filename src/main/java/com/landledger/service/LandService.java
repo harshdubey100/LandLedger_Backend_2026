@@ -38,12 +38,33 @@ public class LandService {
         return lands.findByCurrentOwnerId(ownerId);
     }
 
+
     public String calculateHash(LandParcel land, String salt) {
+        String boundariesJson = "{}";
+
+        try {
+            if (land.getBoundaries() != null) {
+                boundariesJson = objectMapper.writeValueAsString(
+                        land.getBoundaries()
+                );
+            }
+        } catch (JsonProcessingException ex) {
+            throw new IllegalArgumentException(
+                    "Could not serialize land boundaries", ex
+            );
+        }
+
         return hashes.makeRecordHash(
-            land.getLandId(), land.getSurveyNumber(), land.getCurrentOwnerId(),
-            land.getTotalArea() == null ? "" : land.getTotalArea().toPlainString(),
-            land.getLandType(), land.getBoundaries() == null ? "{}" : land.getBoundaries(), salt);
+                land.getLandId(),
+                land.getSurveyNumber(),
+                land.getCurrentOwnerId(),
+                land.getTotalArea() == null ? "" : land.getTotalArea().toPlainString(),
+                land.getLandType(),
+                boundariesJson,
+                salt
+        );
     }
+
 
     public boolean verify(String landId) {
         LandParcel land = getLand(landId);
