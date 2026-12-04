@@ -151,6 +151,21 @@ public class SecurityConfig {
                         ).hasRole("REVENUE")
 
                         .anyRequest().authenticated()
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/lands/applications/pending"
+                        ).hasRole("REGISTRAR")
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/lands/applications"
+                        ).hasRole("OWNER")
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/lands/applications/*/approve",
+                                "/api/lands/applications/*/reject"
+                        ).hasRole("REGISTRAR")
                 )
 
                 .addFilterBefore(
