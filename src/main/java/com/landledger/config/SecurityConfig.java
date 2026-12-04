@@ -97,11 +97,12 @@ public class SecurityConfig {
                                 "/api/auth/login",
                                 "/api/auth/register"
                         ).permitAll()
+                        .requestMatchers("/api/lands/*/verify").permitAll()
 
                         .requestMatchers(
                                 HttpMethod.GET,
-                                "/api/lands/*/verify"
-                        ).permitAll()
+                                "/api/lands/sales/incoming"
+                        ).hasRole("BUYER")
 
                         .requestMatchers(
                                 HttpMethod.GET,

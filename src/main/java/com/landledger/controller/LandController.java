@@ -15,6 +15,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.HashMap;
 
 @RestController
 @RequestMapping("/api/lands")
@@ -51,6 +52,39 @@ public class LandController {
     // =========================================================
 
     @PostMapping("/applications")
+    @GetMapping("/sales/incoming")
+    public List<Map<String, Object>> incomingSales(
+            @RequestAttribute("ownerId") String buyerId) {
+
+        return sales.findByBuyerIdAndStatusOrderByCreatedAtDesc(
+                buyerId, "INITIATED"
+        ).stream().map(sale -> {
+
+            Map<String, Object> item = new HashMap<>();
+
+            item.put("saleId", sale.getSaleId());
+            item.put("landId", sale.getLandId());
+            item.put("sellerId", sale.getSellerId());
+            item.put("buyerId", sale.getBuyerId());
+            item.put("salePrice", sale.getSalePrice());
+            item.put("status", sale.getStatus());
+            item.put("createdAt", sale.getCreatedAt());
+
+            LandParcel land = lands.findById(sale.getLandId()).orElse(null);
+
+            if (land != null) {
+                item.put("surveyNumber", land.getSurveyNumber());
+                item.put("villageCode", land.getVillageCode());
+                item.put("tehsilCode", land.getTehsilCode());
+                item.put("districtCode", land.getDistrictCode());
+                item.put("stateCode", land.getStateCode());
+                item.put("totalArea", land.getTotalArea());
+                item.put("areaUnit", land.getAreaUnit());
+            }
+
+            return item;
+        }).toList();
+    }
     @Transactional
     public ResponseEntity<?> submitApplication(
             @RequestBody LandApplicationRequest request,
