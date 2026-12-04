@@ -1,0 +1,28 @@
+spring:
+  datasource:
+      url: ${DATABASE_URL}
+      username: ${DATABASE_USERNAME}
+      password: ${DATABASE_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+landledger:
+  jwt:
+    secret: ${JWT_SECRET}
+    expiration-ms: 604800000
+  blockchain:
+    enabled: ${BLOCKCHAIN_ENABLED:false}
+    rpc-url: ${SEPOLIA_RPC_URL:https://sepolia.infura.io/v3/3341c85e8bf6425f900ca4a15a17e010}
+    private-key: ${DEPLOYER_PRIVATE_KEY:}
+    contract-address: ${LAND_REGISTRY_ADDRESS:}
+    chain-id: 11155111
+    gas-limit: 800000
+
+server:
+  port: ${PORT:5000}
+
+logging:
+  level:
+    org.springframework.security: INFO
