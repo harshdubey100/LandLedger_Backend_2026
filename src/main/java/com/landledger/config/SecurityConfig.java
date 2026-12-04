@@ -92,6 +92,8 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/",
                                 "/error",
+                                "/auth/login",
+                                "/auth/register",
                                 "/api/auth/login",
                                 "/api/auth/register"
                         ).permitAll()
