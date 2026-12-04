@@ -119,7 +119,11 @@ public class LandService {
         event.setInitiatedBy(initiatedBy);
         event.setApprovedBy(approvedBy);
         event.setCounterparty(counterparty);
-        event.setDetails(detailsJson);
+        try {
+            event.setDetails(objectMapper.readTree(detailsJson));
+        } catch (JsonProcessingException ex) {
+            throw new IllegalArgumentException("Invalid event details JSON", ex);
+        }
         event.setPreviousEventHash(previous);
         event.setEventHash(hash);
         event.setChainTxId(chainTxId);
