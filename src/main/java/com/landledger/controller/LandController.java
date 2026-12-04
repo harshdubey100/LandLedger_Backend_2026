@@ -1,3 +1,4 @@
+
 package com.landledger.controller;
 
 import com.landledger.dto.LandApplicationRequest;
@@ -52,39 +53,6 @@ public class LandController {
     // =========================================================
 
     @PostMapping("/applications")
-    @GetMapping("/sales/incoming")
-    public List<Map<String, Object>> incomingSales(
-            @RequestAttribute("ownerId") String buyerId) {
-
-        return sales.findByBuyerIdAndStatusOrderByCreatedAtDesc(
-                buyerId, "INITIATED"
-        ).stream().map(sale -> {
-
-            Map<String, Object> item = new HashMap<>();
-
-            item.put("saleId", sale.getSaleId());
-            item.put("landId", sale.getLandId());
-            item.put("sellerId", sale.getSellerId());
-            item.put("buyerId", sale.getBuyerId());
-            item.put("salePrice", sale.getSalePrice());
-            item.put("status", sale.getStatus());
-            item.put("createdAt", sale.getCreatedAt());
-
-            LandParcel land = lands.findById(sale.getLandId()).orElse(null);
-
-            if (land != null) {
-                item.put("surveyNumber", land.getSurveyNumber());
-                item.put("villageCode", land.getVillageCode());
-                item.put("tehsilCode", land.getTehsilCode());
-                item.put("districtCode", land.getDistrictCode());
-                item.put("stateCode", land.getStateCode());
-                item.put("totalArea", land.getTotalArea());
-                item.put("areaUnit", land.getAreaUnit());
-            }
-
-            return item;
-        }).toList();
-    }
     @Transactional
     public ResponseEntity<?> submitApplication(
             @RequestBody LandApplicationRequest request,
@@ -125,7 +93,6 @@ public class LandController {
             land.setLienFlag(false);
             land.setDisputeFlag(false);
 
-            // No hash, salt or blockchain transaction at submission.
             LandParcel saved = lands.save(land);
 
             return ResponseEntity.status(201).body(Map.of(
@@ -163,7 +130,6 @@ public class LandController {
         }
 
         try {
-            // Generate the official record hash and salt only on approval.
             LandService.PreparedRegistration prepared =
                     landService.prepareRegistration(land);
 
@@ -240,7 +206,7 @@ public class LandController {
     }
 
     // =========================================================
-    // EXISTING LAND ENDPOINTS
+    // LAND ENDPOINTS
     // =========================================================
 
     @GetMapping
@@ -271,7 +237,6 @@ public class LandController {
         ));
     }
 
-    // Existing registrar-only direct registration endpoint.
     @PostMapping
     public ResponseEntity<?> register(@RequestBody LandParcel land) {
 
@@ -314,6 +279,100 @@ public class LandController {
         }
     }
 
+    // =========================================================
+    // SALE DETAILS SHARED BY BUYER, SELLER AND REGISTRAR
+    // =========================================================
+
+    private Map<String, Object> saleDetails(SaleRequest sale) {
+
+        Map<String, Object> item = new HashMap<>();
+
+        item.put("saleId", sale.getSaleId());
+        item.put("landId", sale.getLandId());
+        item.put("sellerId", sale.getSellerId());
+        item.put("buyerId", sale.getBuyerId());
+        item.put("salePrice", sale.getSalePrice());
+        item.put("status", sale.getStatus());
+        item.put("createdAt", sale.getCreatedAt());
+
+        Person seller = people.findById(sale.getSellerId()).orElse(null);
+
+        if (seller != null) {
+            item.put("sellerName", seller.getFullName());
+            item.put("sellerPhone", seller.getPhone());
+            item.put("sellerAddress", seller.getAddress());
+            item.put("sellerKycStatus", seller.getKycStatus());
+        }
+
+        Person buyer = people.findById(sale.getBuyerId()).orElse(null);
+
+        if (buyer != null) {
+            item.put("buyerName", buyer.getFullName());
+            item.put("buyerPhone", buyer.getPhone());
+            item.put("buyerAddress", buyer.getAddress());
+            item.put("buyerKycStatus", buyer.getKycStatus());
+        }
+
+        LandParcel land = lands.findById(sale.getLandId()).orElse(null);
+
+        if (land != null) {
+            item.put("surveyNumber", land.getSurveyNumber());
+            item.put("villageCode", land.getVillageCode());
+            item.put("tehsilCode", land.getTehsilCode());
+            item.put("districtCode", land.getDistrictCode());
+            item.put("stateCode", land.getStateCode());
+            item.put("totalArea", land.getTotalArea());
+            item.put("areaUnit", land.getAreaUnit());
+            item.put("currentStatus", land.getCurrentStatus());
+        }
+
+        return item;
+    }
+
+    // =========================================================
+    // BUYER: INCOMING SALE OFFERS
+    // =========================================================
+
+    @GetMapping("/sales/incoming")
+    public List<Map<String, Object>> incomingSales(
+            @RequestAttribute("ownerId") String buyerId) {
+
+        return sales.findByBuyerIdAndStatusOrderByCreatedAtDesc(
+                buyerId, "INITIATED"
+        ).stream().map(this::saleDetails).toList();
+    }
+
+    // =========================================================
+    // OWNER: OUTGOING SALE OFFERS
+    // =========================================================
+
+    @GetMapping("/sales/outgoing")
+    public List<Map<String, Object>> outgoingSales(
+            @RequestAttribute("ownerId") String sellerId) {
+
+        return sales.findBySellerIdOrderByCreatedAtDesc(sellerId)
+                .stream()
+                .map(this::saleDetails)
+                .toList();
+    }
+
+    // =========================================================
+    // REGISTRAR: ACCEPTED SALES AWAITING REGISTRATION
+    // =========================================================
+
+    @GetMapping("/sales/accepted")
+    public List<Map<String, Object>> acceptedSales() {
+
+        return sales.findByStatusOrderByCreatedAtDesc("ACCEPTED")
+                .stream()
+                .map(this::saleDetails)
+                .toList();
+    }
+
+    // =========================================================
+    // OWNER: INITIATE SALE
+    // =========================================================
+
     @PostMapping("/{landId}/sale/initiate")
     @Transactional
     public ResponseEntity<?> initiateSale(
@@ -324,17 +383,20 @@ public class LandController {
         LandParcel land = landService.getLand(landId);
 
         if (land == null) {
-            return ResponseEntity.status(404).body(Map.of("error", "Land not found"));
+            return ResponseEntity.status(404)
+                    .body(Map.of("error", "Land not found"));
         }
 
         if (!ownerId.equals(land.getCurrentOwnerId())) {
-            return ResponseEntity.status(403).body(Map.of("error", "You are not the owner"));
+            return ResponseEntity.status(403)
+                    .body(Map.of("error", "You are not the owner"));
         }
 
         String buyerId = body.get("buyerId") == null
                 ? "" : body.get("buyerId").toString().trim();
 
-        if (buyerId.isBlank() || !people.existsById(buyerId) || buyerId.equals(ownerId)) {
+        if (buyerId.isBlank() || !people.existsById(buyerId)
+                || buyerId.equals(ownerId)) {
             return ResponseEntity.badRequest().body(Map.of(
                     "error", "Enter a valid buyer owner reference belonging to another account"));
         }
@@ -342,6 +404,9 @@ public class LandController {
         BigDecimal requestedPrice;
 
         try {
+            if (body.get("salePrice") == null) {
+                throw new IllegalArgumentException();
+            }
             requestedPrice = new BigDecimal(body.get("salePrice").toString());
         } catch (Exception ex) {
             return ResponseEntity.badRequest()
@@ -354,7 +419,8 @@ public class LandController {
         }
 
         if (!"AVAILABLE".equals(land.getCurrentStatus())
-                || land.getLienFlag() || land.getDisputeFlag()) {
+                || Boolean.TRUE.equals(land.getLienFlag())
+                || Boolean.TRUE.equals(land.getDisputeFlag())) {
             return ResponseEntity.badRequest()
                     .body(Map.of("error", "Land is not available for sale"));
         }
@@ -367,6 +433,7 @@ public class LandController {
         sale.setSalePrice(requestedPrice);
         sale.setSellerSignature(null);
         sale.setExpiresAt(LocalDateTime.now().plusDays(30));
+
         sales.save(sale);
 
         land.setCurrentStatus("SALE_PENDING");
@@ -374,11 +441,15 @@ public class LandController {
 
         TransactionEvent event = landService.addEvent(
                 landId, "SALE_INITIATE", ownerId, null,
-                sale.getBuyerId(), Map.of("saleId", sale.getSaleId()), null);
+                buyerId, Map.of("saleId", sale.getSaleId()), null);
 
         return ResponseEntity.status(201).body(
                 Map.of("saleId", sale.getSaleId(), "event", event));
     }
+
+    // =========================================================
+    // BUYER: ACCEPT SALE
+    // =========================================================
 
     @PostMapping("/{landId}/sale/accept")
     @Transactional
@@ -402,8 +473,15 @@ public class LandController {
                 landId, "SALE_ACCEPT", buyerId, null,
                 sale.getSellerId(), Map.of("saleId", sale.getSaleId()), null);
 
-        return ResponseEntity.ok(Map.of("message", "Sale accepted", "event", event));
+        return ResponseEntity.ok(Map.of(
+                "message", "Sale accepted",
+                "event", event
+        ));
     }
+
+    // =========================================================
+    // REGISTRAR: COMPLETE OWNERSHIP TRANSFER
+    // =========================================================
 
     @PostMapping("/{landId}/sale/register")
     @Transactional
@@ -412,7 +490,8 @@ public class LandController {
         LandParcel land = landService.getLand(landId);
 
         if (land == null || !"SALE_PENDING".equals(land.getCurrentStatus())
-                || land.getLienFlag() || land.getDisputeFlag()) {
+                || Boolean.TRUE.equals(land.getLienFlag())
+                || Boolean.TRUE.equals(land.getDisputeFlag())) {
             return ResponseEntity.badRequest()
                     .body(Map.of("error", "Sale cannot be registered"));
         }
@@ -423,6 +502,11 @@ public class LandController {
         if (sale == null) {
             return ResponseEntity.badRequest()
                     .body(Map.of("error", "Buyer has not accepted the sale"));
+        }
+
+        if (!land.getCurrentOwnerId().equals(sale.getSellerId())) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "Sale seller does not match current land owner"));
         }
 
         try {
@@ -444,13 +528,18 @@ public class LandController {
             return ResponseEntity.ok(Map.of(
                     "message", "Ownership transferred",
                     "chainTxId", tx == null ? "" : tx,
-                    "event", event));
+                    "event", event
+            ));
 
         } catch (Exception e) {
             return ResponseEntity.internalServerError()
                     .body(Map.of("error", message(e, "Ownership transfer failed")));
         }
     }
+
+    // =========================================================
+    // LIEN MANAGEMENT
+    // =========================================================
 
     @PostMapping("/{landId}/lien")
     @Transactional
@@ -462,7 +551,7 @@ public class LandController {
         LandParcel land = landService.getLand(landId);
 
         if (land == null || !"AVAILABLE".equals(land.getCurrentStatus())
-                || land.getDisputeFlag()) {
+                || Boolean.TRUE.equals(land.getDisputeFlag())) {
             return ResponseEntity.badRequest()
                     .body(Map.of("error", "Loan cannot be created on this land"));
         }
@@ -485,6 +574,7 @@ public class LandController {
             lien.setLoanReference((String) body.get("loanReference"));
             lien.setLoanAmount(body.get("loanAmount") == null
                     ? null : new BigDecimal(body.get("loanAmount").toString()));
+
             liens.save(lien);
 
             land.setLienFlag(true);
@@ -529,7 +619,8 @@ public class LandController {
 
             LandParcel land = landService.getLand(landId);
             land.setLienFlag(false);
-            land.setCurrentStatus(land.getDisputeFlag() ? "DISPUTED" : "AVAILABLE");
+            land.setCurrentStatus(
+                    Boolean.TRUE.equals(land.getDisputeFlag()) ? "DISPUTED" : "AVAILABLE");
             lands.save(land);
 
             TransactionEvent event = landService.addEvent(
@@ -546,6 +637,10 @@ public class LandController {
                     .body(Map.of("error", message(e, "Lien release failed")));
         }
     }
+
+    // =========================================================
+    // OWNER CONSENT
+    // =========================================================
 
     @PostMapping("/{landId}/consent")
     @Transactional
@@ -575,6 +670,10 @@ public class LandController {
                 "consentId", consent.getConsentId(),
                 "expiresInDays", 7));
     }
+
+    // =========================================================
+    // DISPUTE MANAGEMENT
+    // =========================================================
 
     @PostMapping("/{landId}/dispute")
     @Transactional
@@ -626,7 +725,8 @@ public class LandController {
             String tx = blockchain.setDispute(landId, false);
 
             land.setDisputeFlag(false);
-            land.setCurrentStatus(land.getLienFlag() ? "MORTGAGED" : "AVAILABLE");
+            land.setCurrentStatus(
+                    Boolean.TRUE.equals(land.getLienFlag()) ? "MORTGAGED" : "AVAILABLE");
             lands.save(land);
 
             TransactionEvent event = landService.addEvent(
@@ -643,6 +743,10 @@ public class LandController {
                     .body(Map.of("error", message(e, "Dispute clearing failed")));
         }
     }
+
+    // =========================================================
+    // MUTATION
+    // =========================================================
 
     @PostMapping("/{landId}/mutation")
     @Transactional
@@ -662,6 +766,10 @@ public class LandController {
                 "message", "Mutation recorded",
                 "event", event));
     }
+
+    // =========================================================
+    // HISTORY AND VERIFICATION
+    // =========================================================
 
     @GetMapping("/{landId}/events")
     public List<TransactionEvent> events(@PathVariable String landId) {

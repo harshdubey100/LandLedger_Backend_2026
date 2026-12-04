@@ -1,3 +1,4 @@
+
 package com.landledger.repository;
 
 import com.landledger.model.SaleRequest;
@@ -19,4 +20,8 @@ public interface SaleRequestRepository extends JpaRepository<SaleRequest, String
     List<SaleRequest> findByBuyerIdAndStatusOrderByCreatedAtDesc(
             String buyerId, String status
     );
+
+    List<SaleRequest> findBySellerIdOrderByCreatedAtDesc(String sellerId);
+
+    List<SaleRequest> findByStatusOrderByCreatedAtDesc(String status);
 }

@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -58,9 +59,7 @@ public class SecurityConfig {
         ));
 
         configuration.setAllowedHeaders(List.of("*"));
-
         configuration.setAllowCredentials(true);
-
         configuration.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source =
@@ -78,8 +77,7 @@ public class SecurityConfig {
 
         http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
-
-                .csrf(csrf -> csrf.disable())
+                .csrf(AbstractHttpConfigurer::disable)
 
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
@@ -87,8 +85,10 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
 
+                        // CORS preflight
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
+                        // Public authentication endpoints
                         .requestMatchers(
                                 "/",
                                 "/error",
@@ -97,76 +97,95 @@ public class SecurityConfig {
                                 "/api/auth/login",
                                 "/api/auth/register"
                         ).permitAll()
-                        .requestMatchers("/api/lands/*/verify").permitAll()
 
+                        // Public land verification
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/lands/*/verify"
+                        ).permitAll()
+
+                        // Buyer: incoming sale offers
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/lands/sales/incoming"
                         ).hasRole("BUYER")
 
+                        // Registrar: pending applications
                         .requestMatchers(
                                 HttpMethod.GET,
-                                "/api/lands/**"
-                        ).authenticated()
+                                "/api/lands/applications/pending"
+                        ).hasRole("REGISTRAR")
 
+                        // Owner: submit land application
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/lands/applications"
+                        ).hasRole("OWNER")
+
+                        // Registrar: approve/reject applications
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/lands/applications/*/approve",
+                                "/api/lands/applications/*/reject"
+                        ).hasRole("REGISTRAR")
+
+                        // Registrar: direct land registration
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/lands"
                         ).hasRole("REGISTRAR")
 
+                        // Owner: initiate sale
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/lands/*/sale/initiate"
                         ).hasRole("OWNER")
 
+                        // Buyer: accept sale
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/lands/*/sale/accept"
                         ).hasRole("BUYER")
 
+                        // Registrar: complete ownership transfer
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/lands/*/sale/register"
                         ).hasRole("REGISTRAR")
 
+                        // Bank: lien operations
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/lands/*/lien",
                                 "/api/lands/*/lien/**"
                         ).hasRole("BANK")
 
+                        // Owner: grant consent
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/lands/*/consent"
                         ).hasRole("OWNER")
 
+                        // Court: dispute operations
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/lands/*/dispute",
                                 "/api/lands/*/dispute/**"
                         ).hasRole("COURT")
 
+                        // Revenue: mutation
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/lands/*/mutation"
                         ).hasRole("REVENUE")
 
-
+                        // Other land GET endpoints
                         .requestMatchers(
                                 HttpMethod.GET,
-                                "/api/lands/applications/pending"
-                        ).hasRole("REGISTRAR")
+                                "/api/lands/**"
+                        ).authenticated()
 
-                        .requestMatchers(
-                                HttpMethod.POST,
-                                "/api/lands/applications"
-                        ).hasRole("OWNER")
-
-                        .requestMatchers(
-                                HttpMethod.POST,
-                                "/api/lands/applications/*/approve",
-                                "/api/lands/applications/*/reject"
-                        ).hasRole("REGISTRAR")
+                        // All remaining endpoints require authentication
                         .anyRequest().authenticated()
                 )
 
